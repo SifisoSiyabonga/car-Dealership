@@ -1,5 +1,4 @@
 import React from "react"; 
-import PropTypes from "prop-types"; 
 import { FaRegUserCircle } from "react-icons/fa"; 
 import Calendar from "react-calendar"; 
 import 'react-calendar/dist/Calendar.css'; 
@@ -9,20 +8,29 @@ import UpdateProduct from "./adminPage/UpdateProduct.jsx";
 import GetAllUsers from "./adminPage/GetAllProducts.jsx"; 
 import Dealers from "./adminPage/Dealers.jsx"; 
 import Sales from "./adminPage/Sales.jsx"; 
-import { useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
+import { logoutUser, useAuth } from "../services/auth.js";
 
-const AdminDashBoard = ({ adminName = "Admin" }) => {
+const AdminDashBoard = () => {
   const [activeComponent, setActiveComponent] = React.useState("home"); 
   const [showCalendar, setShowCalendar] = React.useState(false);
   const navigate = useNavigate(); 
+  const { user, profile, loading } = useAuth();
 
   const handleUserClick = () => {
     setShowCalendar(!showCalendar);
   };
 
-  const handleLogout = () => {
-      navigate("/"); 
+  const handleLogout = async () => {
+    await logoutUser();
+    navigate("/");
   };
+
+  if (loading) return <div className="p-8 text-center">Loading...</div>;
+  // Only signed-in admins may see the dashboard.
+  if (!user || profile?.role !== "admin") return <Navigate to="/" replace />;
+
+  const adminName = profile.username || user.email;
 
   const renderComponent = () => {
     switch (activeComponent) {
@@ -109,7 +117,7 @@ const AdminDashBoard = ({ adminName = "Admin" }) => {
       <div className="flex-1 bg-black opacity-80">
         <nav className="flex bg-black opacity-80 h-16 justify-between items-center p-4 shadow relative">
           <div className="flex-1 flex justify-end items-center relative">
-            <span className="text-black font-semibold mr-4">{adminName}</span>
+            <span className="text-white font-semibold mr-4">{adminName}</span>
             <a href="#" onClick={handleUserClick} aria-label="Calendar">
               <div className="flex items-center  rounded-xl px-1 py-2 cursor-pointer">
                 <FaRegUserCircle className="text-white" size={28} />
@@ -131,10 +139,6 @@ const AdminDashBoard = ({ adminName = "Admin" }) => {
       </div>
     </div>
   );
-};
-
-AdminDashBoard.propTypes = {
-  adminName: PropTypes.string.isRequired,
 };
 
 export default AdminDashBoard;

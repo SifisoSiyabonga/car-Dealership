@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from "react";
-import axios from "axios";
+import { useState, useEffect } from "react";
+import { deleteProduct, getProducts, updateProduct } from "../../services/products.js";
 
 const UpdateProduct = () => {
   const [products, setProducts] = useState([]);
@@ -15,8 +15,7 @@ const UpdateProduct = () => {
   useEffect(() => {
     const fetchProducts = async () => {
       try {
-        const response = await axios.get("http://localhost:5000/api/products");
-        setProducts(response.data.data);
+        setProducts(await getProducts());
         setLoading(false);
       } catch (err) {
         console.error("Error fetching products:", err);
@@ -28,10 +27,11 @@ const UpdateProduct = () => {
   }, []);
 
 
-  const handleDelete = async (_id) => {
+  const handleDelete = async (id) => {
+    if (!window.confirm("Delete this car? This cannot be undone.")) return;
     try {
-      await axios.delete(`http://localhost:5000/api/products/delete/${_id}`);
-      setProducts(products.filter((product) => product._id !== _id));
+      await deleteProduct(id);
+      setProducts(products.filter((product) => product.id !== id));
     } catch (err) {
       console.error("Error deleting product:", err);
       setError("Error deleting product");
@@ -45,9 +45,15 @@ const UpdateProduct = () => {
 
   const handleSave = async () => {
     try {
-      await axios.patch(`http://localhost:5000/api/products/update/${selectedProduct._id}`, selectedProduct);
+      const changes = {
+        ...selectedProduct,
+        price: Number(selectedProduct.price),
+        mileage: Number(selectedProduct.mileage),
+        dealer_rating: Number(selectedProduct.dealer_rating),
+      };
+      await updateProduct(selectedProduct.id, changes);
       setProducts(products.map((product) =>
-        product._id === selectedProduct._id ? selectedProduct : product
+        product.id === changes.id ? changes : product
       ));
       setIsModalOpen(false);
       setEditPage(1);
@@ -85,7 +91,7 @@ const UpdateProduct = () => {
         </thead>
         <tbody>
           {currentProducts.map((product) => (
-            <tr key={product._id}>
+            <tr key={product.id}>
               <td className="px-4 py-2 border ">
                 <img src={product.background_image} alt={product.name} className="w-16 h-16 object-cover" />
               </td>
@@ -93,7 +99,7 @@ const UpdateProduct = () => {
               <td className="px-4 py-2 border text-white">R{product.price}</td>
               <td className="px-4 py-2 border text-white">{product.mileage} km</td>
               <td className="px-4 py-2 border text-white">{product.location}</td>
-              <td className="px-4 py-2 border text-white">{product.dealer.name}</td>
+              <td className="px-4 py-2 border text-white">{product.dealer?.name}</td>
               <td className="px-4 py-2 border text-center">
                 <div className="flex">
                   <button
@@ -103,7 +109,7 @@ const UpdateProduct = () => {
                     Edit
                   </button>
                   <button
-                    onClick={() => handleDelete(product._id)}
+                    onClick={() => handleDelete(product.id)}
                     className="px-4 py-2 bg-red-500 text-white rounded"
                   >
                     Delete
@@ -195,7 +201,7 @@ const UpdateProduct = () => {
 
               <div className="flex justify-between mt-4">
                 <button
-                  onClick={() => setIsModalOpen(false)}
+                  onClick={() => { setIsModalOpen(false); setEditPage(1); }}
                   className="px-4 py-2 bg-gray-500 text-white rounded"
                 >
                   Cancel
@@ -209,7 +215,7 @@ const UpdateProduct = () => {
                       Previous
                     </button>
                   )}
-                  {editPage < 3 ? (
+                  {editPage < 2 ? (
                     <button
                       onClick={handleNextPage}
                       className="px-4 py-2 bg-blue-500 text-white rounded"

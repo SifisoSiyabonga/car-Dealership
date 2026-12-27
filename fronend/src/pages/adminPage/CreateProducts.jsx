@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import axios from "axios";
+import { useState } from "react";
+import { createProduct } from "../../services/products.js";
 
 const CreateProducts = () => {
  
@@ -37,10 +37,10 @@ const CreateProducts = () => {
       product_id,
       price: parseFloat(price),
       background_image,
-      additional_images,
+      additional_images: additional_images.map((u) => u.trim()).filter(Boolean),
       mileage: parseFloat(mileage),
       location,
-      dealer_rating,
+      dealer_rating: parseFloat(dealer_rating),
       typeor_model,
       drive_type,
       transmission,
@@ -56,8 +56,8 @@ const CreateProducts = () => {
 
     try {
       
-      const response = await axios.post("http://localhost:5000/api/products", productData);
-      if (response.status === 201) {
+      await createProduct(productData);
+      {
         alert("Product created successfully!");
         
         setName("");
@@ -80,7 +80,7 @@ const CreateProducts = () => {
       }
     } catch (error) {
       console.error("Error creating product:", error);
-      alert(error.response?.data?.message || "Failed to create product. Please try again.");
+      alert(error.code === "permission-denied" ? "Only admins can add cars." : "Failed to create product. Please try again.");
     }
   };
 

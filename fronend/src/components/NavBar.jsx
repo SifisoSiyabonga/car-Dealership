@@ -1,11 +1,12 @@
 import { useState } from "react";
 import menioc_logo from "./assets/menioc_logo.png";
 import { FaRegCircleUser } from "react-icons/fa6";
-import axios from 'axios'; 
 import { useNavigate } from "react-router-dom";
+import { friendlyAuthError, getUserProfile, loginUser, logoutUser, registerUser, useAuth } from "../services/auth.js";
 
 const NavBar = () => {
-    const navigate = useNavigate(); 
+    const navigate = useNavigate();
+    const { user, profile } = useAuth();
     const [showLoginModal, setShowLoginModal] = useState(false);
     const [isRegisterMode, setIsRegisterMode] = useState(false);
     const [formData, setFormData] = useState({
@@ -13,11 +14,11 @@ const NavBar = () => {
         email: "",
         password: "",
         confirmPassword: "",
-        role: "buyer",
         idNumber: "",
         mobileNumber: ""
     });
     const [errors, setErrors] = useState({});
+    const [submitting, setSubmitting] = useState(false);
 
     const handleLoginClick = () => {
         setShowLoginModal(true);
@@ -32,7 +33,6 @@ const NavBar = () => {
             email: "",
             password: "",
             confirmPassword: "",
-            role: "customer",
             idNumber: "",
             mobileNumber: ""
         });
@@ -62,13 +62,15 @@ const NavBar = () => {
         }
         if (!formData.password) {
             newErrors.password = "Password is required";
+        } else if (formData.password.length < 6) {
+            newErrors.password = "Password must be at least 6 characters";
         }
         if (formData.password !== formData.confirmPassword) {
             newErrors.confirmPassword = "Passwords do not match";
         }
         if (!formData.idNumber.trim()) {
             newErrors.idNumber = "ID number is required";
-        } else if (formData.idNumber.length !== 13) {
+        } else if (!/^\d{13}$/.test(formData.idNumber)) {
             newErrors.idNumber = "ID number must be exactly 13 digits";
         }
         if (!formData.mobileNumber.trim()) {
@@ -82,38 +84,47 @@ const NavBar = () => {
 
     const handleRegisterSubmit = async (e) => {
         e.preventDefault();
-        if (validateForm()) {
-            try {
-                const response = await axios.post('http://localhost:5000/api/user', formData);
-                console.log(formData);
-                console.log("Registration successful:", response.data);
-                alert("Account Created!");
-                handleCloseModal();
-            } catch (error) {
-                console.error("Error during registration:", error);
-                alert(error.response?.data?.message || "Registration failed. Please try again.");
-            }
+        if (!validateForm()) return;
+        setSubmitting(true);
+        try {
+            await registerUser({
+                username: formData.username.trim(),
+                email: formData.email.trim(),
+                password: formData.password,
+                idNumber: formData.idNumber.trim(),
+                mobileNumber: formData.mobileNumber.trim(),
+            });
+            alert("Account Created! You are now logged in.");
+            handleCloseModal();
+        } catch (error) {
+            console.error("Error during registration:", error);
+            alert(friendlyAuthError(error));
+        } finally {
+            setSubmitting(false);
         }
     };
 
     const handleLoginSubmit = async (e) => {
         e.preventDefault();
-        if (formData.username && formData.password) {
-            try {
-                const response = await axios.post('http://localhost:5000/api/user/auth', {
-                    username: formData.username,
-                    password: formData.password,
-                });
-
-                console.log("Login successful:", response.data);
-               navigate('/admin-dashboard');
-             handleCloseModal();
-            } catch (error) {
-                console.error("Error during login:", error.response?.data || error.message);
-                alert(error.response?.data?.message || "Login failed. Please try again.");
+        if (!formData.email || !formData.password) {
+            alert("Please enter your email and password");
+            return;
+        }
+        setSubmitting(true);
+        try {
+            const user = await loginUser(formData.email.trim(), formData.password);
+            const profile = await getUserProfile(user.uid);
+            handleCloseModal();
+            if (profile?.role === "admin") {
+                navigate("/admin-dashboard");
+            } else {
+                alert(`Welcome back, ${profile?.username || user.email}!`);
             }
-        } else {
-            alert("Please fill in the credentials");
+        } catch (error) {
+            console.error("Error during login:", error);
+            alert(friendlyAuthError(error));
+        } finally {
+            setSubmitting(false);
         }
     };
     
@@ -135,10 +146,21 @@ const NavBar = () => {
                     <li><a href="#" className="hover:text-orange-600">About</a></li>
                     <li><a href="#" className="hover:text-orange-600">Contact Us</a></li>
                 </ul>
-                <div className="flex items-center text-white rounded-lg hover:bg-orange-500">
-                    <FaRegCircleUser size={20} className="ml-2" />
-                    <button onClick={handleLoginClick} className="px-4 py-2 font-semibold">Login</button>
-                </div>
+                {user ? (
+                    <div className="flex items-center gap-2 text-white">
+                        {profile?.role === "admin" && (
+                            <button onClick={() => navigate("/admin-dashboard")} className="px-3 py-2 font-semibold rounded-lg hover:bg-orange-500">Dashboard</button>
+                        )}
+                        <FaRegCircleUser size={20} />
+                        <span className="font-semibold">{profile?.username || user.email}</span>
+                        <button onClick={logoutUser} className="px-3 py-2 font-semibold rounded-lg hover:bg-orange-500">Logout</button>
+                    </div>
+                ) : (
+                    <div className="flex items-center text-white rounded-lg hover:bg-orange-500">
+                        <FaRegCircleUser size={20} className="ml-2" />
+                        <button onClick={handleLoginClick} className="px-4 py-2 font-semibold">Login</button>
+                    </div>
+                )}
             </nav>
             <section className="absolute w-[600px] mt-32 ml-12">
                 <div>
@@ -199,16 +221,6 @@ const NavBar = () => {
                                     />
                                     {errors.confirmPassword && <p className="text-red-500">{errors.confirmPassword}</p>}
 
-                                    <select
-                                        name="role"
-                                        value={formData.role}
-                                        onChange={handleInputChange}
-                                        className="w-full px-4 py-2 mb-3 border rounded-md"
-                                    >
-                                        <option value="buyer">Buyer</option>
-                                        <option value="admin">Admin</option>
-                                    </select>
-
                                     <input
                                         type="text"
                                         name="idNumber"
@@ -229,8 +241,8 @@ const NavBar = () => {
                                     />
                                     {errors.mobileNumber && <p className="text-red-500">{errors.mobileNumber}</p>}
 
-                                    <button type="submit" className="w-full bg-orange-500 text-white px-4 py-2 rounded-md font-semibold mb-3">
-                                        Register
+                                    <button type="submit" disabled={submitting} className="w-full bg-orange-500 text-white px-4 py-2 rounded-md font-semibold mb-3 disabled:opacity-60">
+                                        {submitting ? "Creating account..." : "Register"}
                                     </button>
                                     <p className="text-center text-sm">
                                         Already have an account?{" "}
@@ -240,10 +252,11 @@ const NavBar = () => {
                             ) : (
                                 <>
                                     <input
-                                        type="text"
-                                        name="username"
-                                        placeholder="Username"
-                                        value={formData.username}
+                                        type="email"
+                                        name="email"
+                                        placeholder="Email"
+                                        autoComplete="email"
+                                        value={formData.email}
                                         onChange={handleInputChange}
                                         className="w-full px-4 py-2 mb-3 border rounded-md"
                                     />
@@ -251,13 +264,14 @@ const NavBar = () => {
                                         type="password"
                                         name="password"
                                         placeholder="Password"
+                                        autoComplete="current-password"
                                         value={formData.password}
                                         onChange={handleInputChange}
                                         className="w-full px-4 py-2 mb-3 border rounded-md"
                                     />
 
-                                    <button type="submit" className="w-full bg-orange-500 text-white px-4 py-2 rounded-md font-semibold mb-3">
-                                        Login
+                                    <button type="submit" disabled={submitting} className="w-full bg-orange-500 text-white px-4 py-2 rounded-md font-semibold mb-3 disabled:opacity-60">
+                                        {submitting ? "Logging in..." : "Login"}
                                     </button>
                                     <p className="text-center text-sm">
                                         Don't have an account?{" "}

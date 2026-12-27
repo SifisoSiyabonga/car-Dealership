@@ -1,48 +1,49 @@
 import { useState, useEffect } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
+import { getProduct } from "../services/products.js";
 import { FaPhoneAlt, FaLocationArrow, FaStar } from "react-icons/fa";
 
 const ViewProduct = () => {
-  const { productId } = useParams();
+  const { id } = useParams();
   const [product, setProduct] = useState(null);
+  const [mainImage, setMainImage] = useState("");
+  const [status, setStatus] = useState("loading"); // loading | ready | missing | error
 
   useEffect(() => {
-    const fetchedProduct = {
-      name: "2003 Toyota Tazz 130",
-      product_id: "Toyota Tazz 1",
-      price: 95000,
-      background_image: "https://img.autotrader.co.za/27991648/Crop800x600",
-      additional_images: [
-        "https://img.autotrader.co.za/27991646/Crop800x600",
-        "https://img.autotrader.co.za/27991638/Crop800x600",
-        "https://img.autotrader.co.za/27991645/Crop800x600",
-      ],
-      mileage: 1200000,
-      location: "Cape Town, South Africa",
-      dealer_rating: 4.7,
-      type_or_model: "Coupe",
-      drive_type: "Rear-wheel drive",
-      transmission: "Manual",
-      fuel_type: "Petrol",
-      consumption: 10.0,
-      engine_capacity: 3.0,
-      financing: {
-        price_including_vat: 100000,
-        monthly_payment: 12000,
-      },
-      dealer: {
-        name: "truck",
-        contact_number: "+27 123 987 654",
-        location: "Cape Town, South Africa",
-      },
+    let cancelled = false;
+    setStatus("loading");
+    getProduct(id)
+      .then((found) => {
+        if (cancelled) return;
+        if (!found) {
+          setStatus("missing");
+          return;
+        }
+        setProduct(found);
+        setMainImage(found.background_image);
+        setStatus("ready");
+      })
+      .catch((err) => {
+        console.error("Error fetching product:", err);
+        if (!cancelled) setStatus("error");
+      });
+    return () => {
+      cancelled = true;
     };
+  }, [id]);
 
-    setProduct(fetchedProduct);
-  }, [productId]);
+  if (status === "loading") return <div className="p-8 text-center">Loading...</div>;
+  if (status === "missing") {
+    return (
+      <div className="p-8 text-center">
+        <p className="mb-4">This car could not be found. It may have been sold.</p>
+        <Link to="/" className="text-blue-500 underline">Back to all cars</Link>
+      </div>
+    );
+  }
+  if (status === "error") return <div className="p-8 text-center text-red-500">Error loading this car.</div>;
 
-  const [mainImage, setMainImage] = useState(product?.background_image);
-
-  if (!product) return <div>Loading...</div>;
+  const images = [product.background_image, ...(product.additional_images || [])];
 
   return (
     <div className="flex p-8 space-x-8">
@@ -53,7 +54,7 @@ const ViewProduct = () => {
         >
           <div className="absolute top-0 left-0 p-4 text-white bg-opacity-50 w-full h-full flex justify-center items-center flex-col">
             <h2 className="text-3xl font-bold">{product.name}</h2>
-            <p className="text-xl mt-2">${product.price.toLocaleString()}</p>
+            <p className="text-xl mt-2">R{Number(product.price).toLocaleString("en-ZA")}</p>
             <div className="flex space-x-4 mt-4">
               <div className="flex items-center">
                 <FaStar className="text-yellow-400" />
@@ -67,7 +68,7 @@ const ViewProduct = () => {
           </div>
         </div>
         <div className="flex space-x-4 mt-4">
-          {product.additional_images.map((image, index) => (
+          {images.map((image, index) => (
             <img
               key={index}
               src={image}
@@ -80,12 +81,12 @@ const ViewProduct = () => {
         <div className="mt-6">
           <h3 className="text-2xl font-semibold">Specifications</h3>
           <ul className="mt-2">
-            <li><strong>Type/Model:</strong> {product.type_or_model}</li>
+            <li><strong>Type/Model:</strong> {product.typeor_model}</li>
             <li><strong>Drive Type:</strong> {product.drive_type}</li>
             <li><strong>Transmission:</strong> {product.transmission}</li>
             <li><strong>Fuel Type:</strong> {product.fuel_type}</li>
             <li><strong>Engine Capacity:</strong> {product.engine_capacity}L</li>
-            <li><strong>Mileage:</strong> {product.mileage.toLocaleString()} km</li>
+            <li><strong>Mileage:</strong> {Number(product.mileage).toLocaleString("en-ZA")} km</li>
             <li><strong>Fuel Consumption:</strong> {product.consumption} L/100 km</li>
           </ul>
         </div>
@@ -93,14 +94,14 @@ const ViewProduct = () => {
       <div className="w-1/3 bg-gray-100 p-6 rounded-lg">
         <h3 className="text-2xl font-semibold mb-4">Dealer Information</h3>
         <div className="mb-4">
-          <p><strong>Dealer Name:</strong> {product.dealer.name}</p>
+          <p><strong>Dealer Name:</strong> {product.dealer?.name}</p>
           <div className="flex items-center mt-2">
             <FaPhoneAlt className="text-blue-500" />
-            <span className="ml-2">{product.dealer.contact_number}</span>
+            <span className="ml-2">{product.dealer?.contact_number}</span>
           </div>
           <div className="flex items-center mt-2">
             <FaLocationArrow className="text-blue-500" />
-            <span className="ml-2">{product.dealer.location}</span>
+            <span className="ml-2">{product.dealer?.location}</span>
           </div>
         </div>
         <form className="mt-6 space-y-4">
